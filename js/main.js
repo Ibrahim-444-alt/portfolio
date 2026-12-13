@@ -72,6 +72,7 @@
         l.addEventListener("blur", () => this.moveTo(this.active));
       });
       window.addEventListener("resize", () => this.moveTo(this.active));
+      window.matchMedia("(min-width: 1101px)").addEventListener("change", (e) => { if (e.matches) this.toggle(false); });
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.moveTo(this.active));
     },
     toggle(force) {
@@ -80,6 +81,7 @@
       this.btn.setAttribute("aria-expanded", String(open));
       this.btn.querySelector(".mb-label").textContent = open ? "Close" : "Menu";
       document.body.style.overflow = open ? "hidden" : "";
+      $$("main, .foot, .skip-link").forEach((el) => { el.inert = open; });
     },
     setActive(hash) {
       const link = hash ? this.links.find((l) => l.getAttribute("href") === hash) : null;
@@ -271,8 +273,14 @@
     init() {
       this.form = $("#contactForm"); this.status = $("#formStatus"); this.btn = $("#submitBtn");
       if (!this.form) return;
-      this.configured = typeof window.emailjs !== "undefined" && this.PUBLIC_KEY !== "YOUR_EMAILJS_PUBLIC_KEY";
-      if (this.configured) window.emailjs.init({ publicKey: this.PUBLIC_KEY });
+      this.configured = typeof window.emailjs !== "undefined" &&
+        ![this.SERVICE_ID, this.TEMPLATE_ID, this.PUBLIC_KEY].some((v) => !v || v.startsWith("YOUR_"));
+      if (this.configured) {
+        window.emailjs.init({ publicKey: this.PUBLIC_KEY });
+        // direct sending is available, so drop the email-draft wording
+        this.btn.querySelector(".btn-label").textContent = "Send Message";
+        $("#formHint").hidden = true;
+      }
       this.form.addEventListener("submit", (e) => this.submit(e));
     },
     submit(e) {
@@ -280,9 +288,10 @@
       if (!this.form.checkValidity()) { this.form.reportValidity(); return; }
       const f = this.form;
       if (!this.configured) {
-        const body = `Name: ${f.name.value}\nEmail: ${f.email.value}\n\n${f.message.value}`;
-        window.location.href = `mailto:${this.TO_EMAIL}?subject=${encodeURIComponent(f.subject.value)}&body=${encodeURIComponent(body)}`;
-        this.setStatus("Opening your email app with your message ready to send…", "success");
+        const need = f.elements.service.value ? `\nService: ${f.elements.service.value}` : "";
+        const body = `Name: ${f.elements.name.value}\nEmail: ${f.elements.email.value}${need}\n\n${f.elements.message.value}`;
+        window.location.href = `mailto:${this.TO_EMAIL}?subject=${encodeURIComponent(f.elements.subject.value)}&body=${encodeURIComponent(body)}`;
+        this.setStatus(`Not sent yet. Press Send in your email app to deliver it. If no draft opened, email ${this.TO_EMAIL} directly.`, "info");
         return;
       }
       const label = this.btn.querySelector(".btn-label");
